@@ -259,7 +259,7 @@ async function cage(id, exit) {
   if (d.pull) return taking(id, d, exit);
   const list = d.parcels.filter((p) => p.status === 'in'), wait = d.parcels.length - list.length;
   const r = show(`<div class="head"><span class="num">${c.num}</span><div><h1>${esc(c.name)}</h1><span>${list.length ? (list.length === 1 ? 'חבילה אחת מחכה' : list.length + ' חבילות מחכות') : 'הכלוב ריק'}</span></div></div>
-    <div class="list" tabindex="0" aria-label="החבילות בכלוב">${list.map((p) => `<div><b>${esc(p.town)}</b><span class="soft">${esc(p.barcode)}</span></div>`).join('')}</div>${wait ? `<p class="soft">עוד ${wait} בדרך לכלוב, עדיין לא הונחו</p>` : ''}
+    <div class="list" tabindex="0" aria-label="החבילות בכלוב">${list.map((p) => `<div><span><b>${esc(p.town)}</b>${p.address || p.recipient ? `<br><span class="soft">${esc([p.address, p.recipient].filter(Boolean).join(', '))}</span>` : ''}</span><span class="soft">${esc(p.barcode)}</span></div>`).join('')}</div>${wait ? `<p class="soft">עוד ${wait} בדרך לכלוב, עדיין לא הונחו</p>` : ''}
     <button class="big go" id="s" ${list.length ? '' : 'disabled'}>להוציא את כולן</button><button id="x">חזרה</button>`);
   $('#s', r).onclick = async (e) => { e.target.disabled = true; try { taking(id, await api(`/cage/${id}/start`, {}), exit); } catch (x) { alert(say(x)); e.target.disabled = false; } };
   $('#x', r).onclick = exit;

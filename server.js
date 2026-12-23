@@ -5,6 +5,7 @@ const path = require('path');
 const { open } = require('./db');
 const F = require('./floor');
 const O = require('./outside');
+const D = require('./demo');
 
 const PROD = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
 const TZ = 'Asia/Jerusalem';
@@ -296,9 +297,9 @@ async function build(opts = {}) {
   app.get('/api/parcels', boss, async (req, res) => {
     const q = '%' + str(req.query.q).replace(/[%_\\]/g, '\\$&') + '%', st = str(req.query.status), cage = int(req.query.cage) || null, day = /^\d{4}-\d\d-\d\d$/.test(req.query.day) ? req.query.day : null;
     const max = req.query.all ? 20000 : 200;
-    res.json(await db.all(`select p.id,p.barcode,p.town,p.order_ref,p.kg::float kg,p.status,p.reason,p.scanned_at,p.received_at,p.out_at,c.num,c.name cage,w.num wrong,u.name who
+    res.json(await db.all(`select p.id,p.barcode,p.town,p.recipient,p.address,p.order_ref,p.kg::float kg,p.status,p.reason,p.scanned_at,p.received_at,p.out_at,c.num,c.name cage,w.num wrong,u.name who
       from parcels p left join cages c on c.id=p.cage_id left join cages w on w.id=p.wrong_cage_id left join users u on u.id=p.user_id
-      where p.wh=$1 and (p.barcode ilike $2 or coalesce(p.town,'') ilike $2 or coalesce(p.order_ref,'') ilike $2)
+      where p.wh=$1 and (p.barcode ilike $2 or coalesce(p.town,'') ilike $2 or coalesce(p.order_ref,'') ilike $2 or coalesce(p.recipient,'') ilike $2)
       and ($3='' or ($3='bad' and (p.status='aside' or p.wrong_cage_id is not null)) or p.status=$3 or ($3='in' and p.status='lit')) and ($4::int is null or p.cage_id=$4)
       and ($5::date is null or ${dayOf('p.received_at')}=$5) order by coalesce(p.scanned_at,p.created_at) desc limit ${max}`, [req.wh, q, st, cage, day]));
   });
@@ -318,7 +319,7 @@ async function build(opts = {}) {
     res.json({ cages: cages.map((c) => ({ ...c, towns: towns.filter((t) => t.cage_id === c.id).map((t) => t.label) })), drivers: await db.all(`select id,name from users where wh=$1 and active and role='driver' order by name`, [req.wh]) });
   });
   const setTown = async (d, wh, town, cage) => {
-    await d.run('insert into towns(wh,norm,label,cage_id) values($1,$2,$3,$4) on conflict(wh,norm) do update set cage_id=excluded.cage_id, label=excluded.label', [wh, need(F.normTown(town)), town, cage]);
+    await d.run('insert into towns(wh,norm,label,cage_id) values($1,$2,$3,$4) on conflict(wh,norm) do update set cage_id=excluded.cage_id, label=excluded.label, demo=false', [wh, need(F.normTown(town)), town, cage]);
   };
   // boxes that waited aside for this town can be scanned again
   const free = async (d, wh) => { for (const p of await d.all(`select id,town from parcels where wh=$1 and status='aside' and reason='no_cage'`, [wh])) if (await d.one('select 1 from towns where wh=$1 and norm=$2', [wh, F.normTown(p.town)])) await d.run(`update parcels set status='pending', reason=null where id=$1`, [p.id]); };
@@ -334,7 +335,7 @@ async function build(opts = {}) {
       const clash = await d.one('select id from cages where wh=$1 and num=$2 and active', [req.wh, num]);
       if (clash && clash.id !== id) throw new Oops(409, 'num_taken');
       const drv = b.driver_id ? await d.one(`select id from users where wh=$1 and id=$2 and role='driver' and active`, [req.wh, int(b.driver_id)]) : null;
-      const c = id ? await d.one('update cages set num=$3,name=$4,driver_id=$5 where wh=$1 and id=$2 and active returning id', [req.wh, id, num, name, drv?.id ?? null])
+      const c = id ? await d.one('update cages set num=$3,name=$4,driver_id=$5,demo=false where wh=$1 and id=$2 and active returning id', [req.wh, id, num, name, drv?.id ?? null])
         : await d.one('insert into cages(wh,num,name,driver_id) values($1,$2,$3,$4) returning id', [req.wh, num, name, drv?.id ?? null]);
       need(c, 'no_cage');
       await d.run('delete from towns where wh=$1 and cage_id=$2', [req.wh, c.id]);
@@ -374,7 +375,7 @@ async function build(opts = {}) {
       await d.run('delete from towns where wh=$1', [req.wh]);
       for (const [name, g] of groups) {
         let c = now.find((x) => (g.num ? x.num === g.num : x.name === name));
-        if (c) await d.run('update cages set name=$2 where id=$1', [c.id, name]);
+        if (c) await d.run('update cages set name=$2,demo=false where id=$1', [c.id, name]);
         else { let n = g.num; if (!n) { while (used.has(next)) next++; n = next; used.add(n); } c = await d.one('insert into cages(wh,num,name) values($1,$2,$3) returning id', [req.wh, n, name]); }
         for (const t of g.towns) await setTown(d, req.wh, t, c.id);
       }
@@ -384,14 +385,14 @@ async function build(opts = {}) {
   });
   // the day's list
   app.post('/api/manifest', boss, async (req, res) => {
-    const rows = (Array.isArray(req.body.rows) ? req.body.rows : []).slice(0, 20000), demo = !!req.body.demo;
+    const rows = (Array.isArray(req.body.rows) ? req.body.rows : []).slice(0, 20000);
     res.json(await db.lock(req.wh, async (d) => {
       let n = 0; const lost = new Set(), known = new Set((await d.all('select norm from towns where wh=$1', [req.wh])).map((t) => t.norm));
       for (const r of rows) {
         const code = codeOf(r.barcode), town = str(r.town); if (!code || !town) continue;
-        await d.run(`insert into parcels(wh,barcode,town,order_ref,kg,pallet_ref,demo) values($1,$2,$3,$4,$5,$6,$7) on conflict(wh,barcode) do update
-          set town=excluded.town, order_ref=excluded.order_ref, kg=excluded.kg, pallet_ref=excluded.pallet_ref where parcels.status in ('pending','aside')`,
-          [req.wh, code, town, str(r.order) || null, Number.isFinite(+r.kg) && +r.kg > 0 ? +r.kg : null, str(r.pallet, 40) || null, demo]);
+        await d.run(`insert into parcels(wh,barcode,town,order_ref,kg,pallet_ref,recipient,address) values($1,$2,$3,$4,$5,$6,$7,$8) on conflict(wh,barcode) do update
+          set town=excluded.town, order_ref=excluded.order_ref, kg=excluded.kg, pallet_ref=excluded.pallet_ref, recipient=excluded.recipient, address=excluded.address, demo=false where parcels.status in ('pending','aside')`,
+          [req.wh, code, town, str(r.order) || null, Number.isFinite(+r.kg) && +r.kg > 0 ? +r.kg : null, str(r.pallet, 40) || null, str(r.recipient) || null, str(r.address, 120) || null]);
         n++; if (!known.has(F.normTown(town))) lost.add(town);
       }
       if (!n) throw new Oops(400, 'empty_file');
@@ -400,9 +401,10 @@ async function build(opts = {}) {
     }));
   });
   app.post('/api/demo/clear', boss, async (req, res) => {
-    await db.lock(req.wh, async (d) => { await d.run('delete from events where wh=$1 and parcel_id in (select id from parcels where wh=$1 and demo)', [req.wh]); await d.run('delete from parcels where wh=$1 and demo', [req.wh]); });
+    await db.lock(req.wh, (d) => D.clear(d, req.wh));
     res.json({ ok: true });
   });
+  app.post('/api/demo/load', boss, async (req, res) => res.json(await db.lock(req.wh, (d) => D.load(d, req.wh, req.u.id))));
 
   app.get('/api/report', boss, async (req, res) => {
     const day = /^\d{4}-\d\d-\d\d$/.test(req.query.day) ? req.query.day : (await db.one(`select ${TODAY}::text d`)).d, a = [req.wh, day];

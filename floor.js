@@ -88,7 +88,7 @@ async function lamp(d, cage) {
 // ---- driver takes a cage out ----
 async function pullState(d, wh, cage) {
   const pull = await d.one(`select * from pulls where cage_id=$1 and status<>'done'`, [cage.id]);
-  const parcels = await d.all(`select id,barcode,town,status from parcels where wh=$1 and cage_id=$2 and (status in ('in','lit') or ($3::int is not null and pull_id=$3)) order by received_at`, [wh, cage.id, pull?.id ?? null]);
+  const parcels = await d.all(`select id,barcode,town,recipient,address,status from parcels where wh=$1 and cage_id=$2 and (status in ('in','lit') or ($3::int is not null and pull_id=$3)) order by received_at`, [wh, cage.id, pull?.id ?? null]);
   return { cage: brief(cage), parcels, pull: pull && { id: pull.id, expected: pull.expected, counted: pull.counted, status: pull.status } };
 }
 async function startPull(d, wh, user, cage) {

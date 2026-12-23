@@ -42,6 +42,10 @@ create index if not exists events_ts on events(wh, ts);
 create index if not exists events_parcel on events(parcel_id);
 create table if not exists seen(
   wh int not null, cid text not null, result jsonb, ts timestamptz default now(), primary key(wh, cid));
+alter table parcels add column if not exists recipient text;
+alter table parcels add column if not exists address text;
+alter table cages add column if not exists demo boolean default false;
+alter table towns add column if not exists demo boolean default false;
 `;
 
 async function open(url) {
