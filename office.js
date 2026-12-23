@@ -115,7 +115,7 @@ async function cagesPage(m) {
 function pick(fn) {
   const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.xls,.csv';
   i.onchange = () => i.files[0] && act(async () => {
-    await script('/vendor/xlsx.js'); const f = i.files[0];
+    await script('/xlsx.js'); const f = i.files[0];
     const wb = /\.csv$/i.test(f.name) ? XLSX.read((await f.text()).replace(/^\uFEFF/, ''), { type: 'string', raw: true }) : XLSX.read(await f.arrayBuffer(), { type: 'array' });
     await fn(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }));
   });
@@ -155,8 +155,8 @@ async function files(m) {
   $('#dc').onclick = () => act(() => api('/demo/clear', {}), () => alert('הדוגמה נמחקה'));
   const qr = (t) => { const q = qrcode(0, 'M'); q.addData(t); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); };
   const draw = (l) => { $('#lab').innerHTML = l.map(([t, a, b]) => `<div class="lab">${qr(t)}<b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('') || '<p>אין מה להדפיס.</p>'; $('#pr').hidden = !l.length; };
-  $('#lc').onclick = () => act(async () => { await script('/vendor/qr.js'); draw(cg.map((c) => [`${location.origin}/?cage=${c.id}`, `כלוב ${c.num}`, c.name])); });
-  $('#lb').onclick = () => act(async () => { await script('/vendor/qr.js'); draw((await api('/parcels?q=&status=pending')).slice(0, 40).map((p) => [p.barcode, p.barcode, p.town])); });
+  $('#lc').onclick = () => act(async () => { await script('/qr.js'); draw(cg.map((c) => [`${location.origin}/?cage=${c.id}`, `כלוב ${c.num}`, c.name])); });
+  $('#lb').onclick = () => act(async () => { await script('/qr.js'); draw((await api('/parcels?q=&status=pending')).slice(0, 40).map((p) => [p.barcode, p.barcode, p.town])); });
   $('#pr').onclick = () => print();
 }
 

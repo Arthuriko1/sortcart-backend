@@ -49,7 +49,10 @@ async function build(opts = {}) {
     next();
   });
   app.get('/healthz', async (req, res) => { await db.one('select 1 ok'); res.json({ ok: true }); });
-  app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0 }));
+  // All files sit in one folder, so only these are ever sent to a browser. Server files are not on the list.
+  const WEB = ['index.html', 'style.css', 'towns.js', 'app.js', 'office.js', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'zxing.js', 'xlsx.js', 'qr.js'];
+  app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html'), { maxAge: 0 }));
+  for (const f of WEB) app.get('/' + f, (req, res) => res.sendFile(path.join(__dirname, f), { maxAge: 0 }));
   app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   // only JSON bodies are accepted, so another website can't submit a form here
   app.use('/api', (req, res, next) => (req.method === 'POST' && !req.is('json') && !req.headers['x-pole-key'] && !req.headers['x-app-key'] ? res.status(415).json({ error: 'json_only' }) : next()));

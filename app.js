@@ -75,7 +75,7 @@ const cam = {
     let read;
     if ('BarcodeDetector' in window) { try { const d = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'itf'] }); read = async () => (await d.detect(v)).map((c) => c.rawValue); } catch {} }
     if (!read) {
-      await script('/vendor/zxing.js'); const Z = window.ZXing, r = new Z.MultiFormatReader(), F = Z.BarcodeFormat, h = new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [F.QR_CODE, F.CODE_128, F.CODE_39, F.EAN_13, F.EAN_8, F.UPC_A, F.ITF]], [Z.DecodeHintType.TRY_HARDER, true]]);
+      await script('/zxing.js'); const Z = window.ZXing, r = new Z.MultiFormatReader(), F = Z.BarcodeFormat, h = new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [F.QR_CODE, F.CODE_128, F.CODE_39, F.EAN_13, F.EAN_8, F.UPC_A, F.ITF]], [Z.DecodeHintType.TRY_HARDER, true]]);
       const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
       read = async () => { c.width = 1280; c.height = Math.round(1280 * v.videoHeight / v.videoWidth); x.drawImage(v, 0, 0, c.width, c.height); try { return [r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c))), h).getText()]; } catch { return []; } };
     }

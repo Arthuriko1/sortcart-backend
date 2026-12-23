@@ -1,5 +1,5 @@
 // The rules of the sorting floor: what happens when a box is scanned, placed or taken out.
-const { normTown } = require('./public/towns.js');
+const { normTown } = require('./towns.js');
 const POLE_ALIVE = 15; // seconds since the pole last spoke to us
 const log = (d, wh, type, x = {}) => d.run(
   'insert into events(wh,type,barcode,parcel_id,cage_id,user_id,src,note) values($1,$2,$3,$4,$5,$6,$7,$8)',
